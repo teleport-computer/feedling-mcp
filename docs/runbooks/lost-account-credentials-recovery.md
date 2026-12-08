@@ -191,6 +191,19 @@ Restoring an entire old database snapshot after recovery traffic begins can
 overwrite new user activity. Treat it as disaster recovery, not the normal
 rollback path.
 
+## Alternative: move plaintext content into the new account
+
+When the user prefers to keep the new `user_id`, and the old account's content
+is plaintext (TEE-primary rows without `K_user`), use
+`tools/migrate_account_data.py --old <uid> --new <uid>` (dry-run by default,
+`--apply` to write). It re-owns plaintext chat, chat turn activity, memory,
+perception, voice, and the identity, capture, dream, and memory-migration blobs.
+It rewrites embedded owner IDs and R2 `body_key` prefixes, and copies R2 chat
+bodies to the new owner's prefix. Sealed rows stay on the old account because
+their AAD binds the old owner. Run it inside the production backend container
+so it has the R2 credentials. Stop the old account's hosted Resident first by
+deactivating its active `model_api_routes` row.
+
 ## Why the legacy orphan tool is not suitable
 
 `tools/recover_orphan_accounts.py` was designed for duplicate accounts sharing
