@@ -1,3 +1,7 @@
+---
+document_lifecycle: current
+canonical_owner: self
+---
 # Lost account credentials recovery
 
 Date: 2026-08-10
