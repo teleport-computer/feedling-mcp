@@ -23,6 +23,7 @@ from memgarden import timestamps as memory_timestamps
 import db
 from chat.service import NON_CONVERSATION_USER_SOURCES
 from memory import service as memory_service
+from core import enclave as core_enclave
 from core import envelope as core_envelope
 
 
@@ -41,6 +42,17 @@ class DevicePrivate(Exception):
     """An explicitly device-only sealed record has no server decryption key."""
 
 
+class RetiredServerKey(Exception):
+    """A sealed record's server key copy was not sealed to the current enclave key.
+
+    The enclave reports this deterministically as ``box_seal_tag_invalid``
+    (e.g. records written before an enclave key rotation). Retrying cannot
+    succeed, so the record is omitted and counted instead of failing the whole
+    export. Every other decrypt failure (transport, 5xx, auth, owner mismatch,
+    AEAD/integrity) still fails the export.
+    """
+
+
 def _check_readable(doc: dict, user_id: str) -> None:
     owner = doc.get("owner_user_id")
     if owner not in (None, "", user_id):
@@ -55,8 +67,14 @@ def _check_readable(doc: dict, user_id: str) -> None:
 
 def _text(doc: dict, user_id: str, token: str) -> str:
     _check_readable(doc, user_id)
-    raw = core_envelope.read_envelope_body(
-        doc, None, purpose="user_export", caller_user_id=user_id, runtime_token=token)
+    try:
+        raw = core_envelope.read_envelope_body(
+            doc, None, purpose="user_export", caller_user_id=user_id, runtime_token=token)
+    except RuntimeError as exc:
+        if core_enclave.decrypt_failure_metadata(exc) == (
+                "enclave_http_403", "box_seal_tag_invalid"):
+            raise RetiredServerKey() from exc
+        raise
     return raw.decode("utf-8")  # Never silently claim an unreadable record was exported.
 
 
@@ -196,6 +214,7 @@ def build(user_id: str, token: str, destination) -> None:
                               allowZip64=True) as archive):
             migration = _ImportJSON(conversations, memories)
             skipped = Counter()
+            retired = Counter()
 
             def read(doc, section, *, hydrate=False):
                 try:
@@ -203,6 +222,9 @@ def build(user_id: str, token: str, destination) -> None:
                             else _text(doc, user_id, token))
                 except DevicePrivate:
                     skipped[section] += 1
+                    return None
+                except RetiredServerKey:
+                    retired[section] += 1
                     return None
 
             chat = None
@@ -348,4 +370,10 @@ def build(user_id: str, token: str, destination) -> None:
                 "Plaintext local_only records are included. Unexpected decrypt errors fail "
                 "the export instead of being counted as omissions. Skipped counts:\n\n"
                 + "".join(f"- {label}: {skipped[label]}\n" for label in labels)
+                + "\n## Encrypted with a retired server key — not included\n\n"
+                "Some older encrypted records were sealed to a server key that has since "
+                "been replaced, so the server can no longer decrypt them. Your own device "
+                "may still be able to read them. These records are omitted rather than "
+                "failing the whole export. Skipped counts:\n\n"
+                + "".join(f"- {label}: {retired[label]}\n" for label in labels)
             ))

@@ -36,8 +36,14 @@ prevent a Markdown importer from splitting one message into several. Unknown
 chat roles fail the export rather than being silently attributed to a speaker.
 Encrypted device-only (local_only) records without a server decryption key are
 omitted and counted by section in README.md. Plaintext local_only records remain
-included. Unexpected decryption failures still fail the job; they are not
-silently counted as exclusions.
+included. Encrypted records whose server key copy was sealed to a retired
+enclave key (the enclave reports `box_seal_tag_invalid`, for example records
+written before an enclave key rotation) can never be decrypted by the server.
+They are omitted and counted by section in a separate README.md list instead of
+failing the whole export; the user's device may still be able to read them. All
+other decryption failures, including transport errors, 5xx responses, owner
+mismatch and integrity failures, still fail the job; they are not silently
+counted as exclusions.
 No model request is needed to create an export.
 
 The same selection and decryption pass also writes `conversations.json` and

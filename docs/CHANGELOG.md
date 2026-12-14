@@ -57,6 +57,15 @@ historical_reason: point-in-time
 
 ## Unreleased
 
+- 2026-12-14 [FEEDBACK] 数据导出：旧 enclave 公钥加密的记录改为跳过并计数，不再让整份导出失败。
+  起因：prod 用户 `usr_3603…` 导出 3 次失败，收不到邮件。他的 `genesis_persona` 是 2026-07 写入的密文，
+  封给的是 11 月 pha1 迁移前的旧 enclave 公钥，现在 enclave 返回 403 `box_seal_tag_invalid`；
+  加上 9 月的明文化迁移（`content/plaintext_migration.py`）不覆盖 `genesis_persona` 和
+  `v2_workspace_entries`，这条人设一直是密文。prod 有 165 个用户的人设是这种密文。
+  现在只对 `enclave_http_403` + `box_seal_tag_invalid` 这一种确定性失败跳过，在 README 里按分区单列计数；
+  传输错误、5xx、owner mismatch、AEAD 等其他解密失败仍然让导出失败。人设本身能否找回
+  （旧 KMS key 能否派生、或设备端用 K_user 重新包装）另行处理。
+
 - pre 环境自 2026-11-09 起暂停：四个 pre CVM 已 stop（未删除）。CI 的 pre 部署链
   改由 repo variable `PRE_DEPLOY_ENABLED == 'true'` 开启，默认跳过，避免 push `pre`
   分支时 `phala deploy` 把停掉的 CVM 拉起（main #851/#852，pre #853）；`pg-monitor.yml`
