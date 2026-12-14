@@ -915,3 +915,93 @@ def test_workspace_import_uses_table_timestamp_not_envelope(ready):
         item = value["memory_files"][0]
         assert item["updated_at"] == "2026-11-18T12:34:56+00:00"
         assert item["content"] == "workspace body"
+
+
+def _sealed(uid, marker):
+    return {"id":marker,"owner_user_id":uid,"visibility":"shared","v":1,
+            "body_ct":"ct-"+marker,"nonce":"n","K_user":"k","K_enclave":"k"}
+
+
+def _decrypt_by_marker(failures):
+    """Decrypt stub: env id → enclave failure, otherwise readable plaintext."""
+    def decrypt(env, api_key, **kwargs):
+        failure = failures.get(env.get("id"))
+        if failure is not None:
+            raise failure()
+        return ("decoded-" + env["id"]).encode()
+    return decrypt
+
+
+def _retired():
+    return core_enclave._decrypt_error(
+        'enclave_http_403:{"error":"decrypt_failed: box_seal tag invalid: "}',
+        failure_class="enclave_http_403", failure_detail="box_seal_tag_invalid")
+
+
+def test_retired_server_key_records_are_counted_and_rest_exports(ready, monkeypatch):
+    uid=user()
+    insert_blob(uid,"genesis_persona",{"content_envelope":_sealed(uid,"persona")})
+    insert_blob(uid,"identity",_sealed(uid,"identity"))
+    with db.get_pool().connection() as conn:
+        conn.execute("INSERT INTO chat_messages(user_id,msg_id,ts,doc) VALUES(%s,'a',%s,%s)",
+                     (uid,1700000000,Jsonb(body(uid,"HELLO",source="chat",role="user",
+                                                 content_type="text"))))
+        conn.execute("INSERT INTO chat_messages(user_id,msg_id,ts,doc) VALUES(%s,'b',%s,%s)",
+                     (uid,1700000001,Jsonb({**_sealed(uid,"oldchat"),"source":"chat",
+                                            "role":"user","content_type":"text"})))
+    monkeypatch.setattr(core_enclave,"_decrypt_envelope_via_enclave",
+                        _decrypt_by_marker({"persona":_retired,"oldchat":_retired}))
+    with archive(uid) as z:
+        names=z.namelist()
+        assert "persona.md" not in names
+        assert z.read("identity.md") == b"decoded-identity"
+        chat="".join(z.read(n).decode() for n in names if n.startswith("chat/"))
+        assert "HELLO" in chat and "ct-" not in chat
+        readme=z.read("README.md").decode()
+        retired=readme.split("retired server key",1)[1]
+        assert "- Persona: 1" in retired and "- Chat messages: 1" in retired
+        assert "- Identity: 0" in retired
+        device=readme.split("Private to your device",1)[1].split("retired server key",1)[0]
+        assert "- Persona: 0" in device and "- Chat messages: 0" in device
+
+
+@pytest.mark.parametrize("failure", [
+    lambda: core_enclave._decrypt_error("enclave_http_403:owner",
+                                        failure_class="enclave_http_403",
+                                        failure_detail="owner_mismatch"),
+    lambda: core_enclave._decrypt_error("enclave_http_403:aead",
+                                        failure_class="enclave_http_403",
+                                        failure_detail="aead_verify_failed"),
+    lambda: core_enclave._decrypt_error("enclave_http_503:x",
+                                        failure_class="enclave_http_error"),
+    lambda: core_enclave._decrypt_error("enclave_error:ConnectTimeout",
+                                        failure_class="enclave_transport_error"),
+    lambda: RuntimeError("box_seal_tag_invalid without structured metadata"),
+])
+def test_other_decrypt_failures_still_fail_export(ready, monkeypatch, failure):
+    uid=user()
+    insert_blob(uid,"genesis_persona",{"content_envelope":_sealed(uid,"persona")})
+    monkeypatch.setattr(core_enclave,"_decrypt_envelope_via_enclave",
+                        _decrypt_by_marker({"persona":failure}))
+    with pytest.raises(RuntimeError):
+        archive(uid)
+
+
+def test_retired_server_key_does_not_prevent_completed_worker_job(ready, monkeypatch):
+    uid=user()
+    insert_blob(uid,"genesis_persona",{"content_envelope":_sealed(uid,"persona")})
+    row=export_store.create(uid,"x@example.com",3)
+    uploaded,sent=[],[]
+    class Mail:
+        def send(self,**kwargs): sent.append(kwargs)
+    monkeypatch.setattr(object_storage,"upload_export",
+                        lambda key,path:uploaded.append(Path(path).read_bytes()))
+    monkeypatch.setattr(object_storage,"export_download_url",lambda key:"https://signed")
+    monkeypatch.setattr(core_enclave,"_decrypt_envelope_via_enclave",
+                        _decrypt_by_marker({"persona":_retired}))
+    assert export_service.tick(Mail())
+    assert export_store.get(uid,row["job_id"])["status"]=="completed"
+    assert len(sent)==1
+    with zipfile.ZipFile(io.BytesIO(uploaded[0])) as z:
+        assert "persona.md" not in z.namelist()
+        assert "- Persona: 1" in z.read("README.md").decode().split("retired server key",1)[1]
