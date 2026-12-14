@@ -12,6 +12,11 @@ change must not be interpreted as an API guarantee.
 
 ## Unreleased
 
+- Data exports no longer fail as a whole when an encrypted record was sealed to a
+  retired enclave key, such as a persona written before an enclave key rotation.
+  Such records are omitted and counted by section in the archive README. Other
+  decryption failures still fail the export.
+
 - Past-day trace partition repair permits writes to existing daily partitions
   while DEFAULT remains locked. After PostgreSQL `23514`, the strict writer
   retries the entire batch within a budget based on its distinct past dates,
