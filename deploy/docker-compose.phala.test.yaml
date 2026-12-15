@@ -497,6 +497,9 @@ services:
       R2_FRAMES_BUCKET: "${R2_FRAMES_BUCKET:-}"
       FEEDLING_EXPORT_ENABLED: "${FEEDLING_EXPORT_ENABLED:-0}"
       FEEDLING_EXPORT_MAILER: "${FEEDLING_EXPORT_MAILER:-log}"
+      # Exports hydrate R2-offloaded chat bodies in this process; without it
+      # every export containing an offloaded message fails (2026-12-15).
+      R2_CHAT_FILES_BUCKET: "${R2_CHAT_FILES_BUCKET:-io-user-attachments}"
       R2_EXPORTS_BUCKET: "${R2_EXPORTS_BUCKET:-}"
       FEEDLING_EXPORT_DAILY_LIMIT: "${FEEDLING_EXPORT_DAILY_LIMIT:-3}"
       CLOUDFLARE_EMAIL_TOKEN: "${CLOUDFLARE_EMAIL_TOKEN:-}"

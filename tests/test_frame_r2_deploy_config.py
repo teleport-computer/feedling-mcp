@@ -72,6 +72,8 @@ def test_export_configuration_reaches_both_processes_with_disabled_defaults(name
         "FEEDLING_EXPORT_ENABLED": "${FEEDLING_EXPORT_ENABLED:-0}",
         "FEEDLING_EXPORT_MAILER": "${FEEDLING_EXPORT_MAILER:-log}",
         "R2_EXPORTS_BUCKET": "${R2_EXPORTS_BUCKET:-}",
+        # Export archives hydrate R2-offloaded chat bodies in the worker.
+        "R2_CHAT_FILES_BUCKET": "${R2_CHAT_FILES_BUCKET:-io-user-attachments}",
         "FEEDLING_EXPORT_DAILY_LIMIT": "${FEEDLING_EXPORT_DAILY_LIMIT:-3}",
         "CLOUDFLARE_EMAIL_TOKEN": "${CLOUDFLARE_EMAIL_TOKEN:-}",
         "CLOUDFLARE_EMAIL_ACCOUNT_ID": "${CLOUDFLARE_EMAIL_ACCOUNT_ID:-}",
