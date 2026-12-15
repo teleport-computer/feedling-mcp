@@ -57,6 +57,13 @@ historical_reason: point-in-time
 
 ## Unreleased
 
+- 2026-12-15 [FEEDBACK] 数据导出：prod `serve-worker` 补上 `R2_CHAT_FILES_BUCKET`。
+  修完旧公钥问题后，`usr_3603…` 再次导出仍然 3 次失败（`ValueError`）。导出 worker 跑在
+  `serve-worker` 里，这个容器之前只配了 frames/exports bucket，`chat_files_enabled()` 为 False，
+  存在 R2 里的长聊天消息拉不下来，留下的指针在 `read_plaintext_envelope_body` 报
+  `envelope_shape_unrecognized`。backend 容器有这个变量，所以在 backend 里重放构建是成功的。
+  prod 和 test compose 都已补上，`test_frame_r2_deploy_config` 加了断言。
+
 - 2026-12-14 [FEEDBACK] 数据导出：旧 enclave 公钥加密的记录改为跳过并计数，不再让整份导出失败。
   起因：prod 用户 `usr_3603…` 导出 3 次失败，收不到邮件。他的 `genesis_persona` 是 2026-07 写入的密文，
   封给的是 11 月 pha1 迁移前的旧 enclave 公钥，现在 enclave 返回 403 `box_seal_tag_invalid`；

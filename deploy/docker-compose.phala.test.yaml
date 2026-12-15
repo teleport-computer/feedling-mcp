@@ -160,7 +160,7 @@ services:
   # baked into REPORT_DATA. Moving this behind ingress would break the
   # Phase 3 pinning guarantee.
   enclave:
-    image: &enclave-image ghcr.io/teleport-computer/feedling:2fc0e13
+    image: &enclave-image ghcr.io/teleport-computer/feedling:3906e6e
     command: &enclave-command ["python", "-u", "backend/enclave_app.py"]
     restart: unless-stopped
     environment:
@@ -259,7 +259,7 @@ services:
   # a safe no-op unless invoked with --force.
 
   backend:
-    image: ghcr.io/teleport-computer/feedling:2fc0e13
+    image: ghcr.io/teleport-computer/feedling:3906e6e
     # gunicorn (uvicorn ASGI worker) = production server (the Werkzeug dev server stalls on large
     # responses under TDX). Worker count now comes from FEEDLING_BACKEND_WORKERS
     # (backend/gunicorn_conf.py, default 1) — NOT a `-w` flag — so the default is
@@ -470,7 +470,7 @@ services:
   # (deploy/docker-compose.phala.runner.yaml) is unrelated extra V2 capacity
   # and is untouched by this change.
   serve-worker:
-    image: ghcr.io/teleport-computer/feedling:2fc0e13
+    image: ghcr.io/teleport-computer/feedling:3906e6e
     container_name: serve-worker
     command: ["python", "-u", "backend/model_api_runtime/v2/serve_worker.py"]
     restart: unless-stopped
@@ -497,6 +497,9 @@ services:
       R2_FRAMES_BUCKET: "${R2_FRAMES_BUCKET:-}"
       FEEDLING_EXPORT_ENABLED: "${FEEDLING_EXPORT_ENABLED:-0}"
       FEEDLING_EXPORT_MAILER: "${FEEDLING_EXPORT_MAILER:-log}"
+      # Exports hydrate R2-offloaded chat bodies in this process; without it
+      # every export containing an offloaded message fails (2026-12-15).
+      R2_CHAT_FILES_BUCKET: "${R2_CHAT_FILES_BUCKET:-io-user-attachments}"
       R2_EXPORTS_BUCKET: "${R2_EXPORTS_BUCKET:-}"
       FEEDLING_EXPORT_DAILY_LIMIT: "${FEEDLING_EXPORT_DAILY_LIMIT:-3}"
       CLOUDFLARE_EMAIL_TOKEN: "${CLOUDFLARE_EMAIL_TOKEN:-}"
@@ -615,7 +618,7 @@ services:
       retries: 3
 
   cpu-recorder:
-    image: ghcr.io/teleport-computer/feedling:2fc0e13
+    image: ghcr.io/teleport-computer/feedling:3906e6e
     container_name: cpu-recorder
     command: ["python", "-u", "ops/cpu_recorder.py"]
     restart: unless-stopped
@@ -645,7 +648,7 @@ services:
         condition: service_healthy
 
   log-shipper:
-    image: ghcr.io/teleport-computer/feedling:2fc0e13
+    image: ghcr.io/teleport-computer/feedling:3906e6e
     container_name: log-shipper
     command: ["python", "-u", "ops/log_shipper.py"]
     restart: unless-stopped
